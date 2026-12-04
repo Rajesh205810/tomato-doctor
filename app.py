@@ -35,6 +35,38 @@ def get_image_base64(file_path):
 
 farmer_b64 = get_image_base64("farmer.png")
 
+# Leaf Characteristic Check (Color & Texture Heuristic)
+def has_leaf_characteristics(pil_img: Image.Image) -> tuple[bool, str]:
+    """
+    Checks basic foliage/leaf characteristics:
+    1. Presence of green/plant-like or earthy leaf hues.
+    2. Sufficient visual texture/detail (rejects flat solid colors or blank screens).
+    """
+    rgb = np.asarray(pil_img.resize((160, 160)).convert("RGB"), dtype=np.float32)
+    r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+
+    # Green foliage pixels: green noticeably stronger than red and blue
+    green_mask = (g > r + 10) & (g > b + 6) & (g > 35)
+    # Warm/senescent/diseased leaf pixels (olive, yellow-green, brownish-green)
+    foliage_tone_mask = ((g >= r - 15) & (g >= b - 10) & (g > 45) & (r > 35))
+
+    foliage_ratio = float(np.mean(green_mask | foliage_tone_mask))
+
+    # Edge / texture density via horizontal and vertical gradients
+    gray = 0.299 * r + 0.587 * g + 0.114 * b
+    gx = np.abs(np.diff(gray, axis=1))
+    gy = np.abs(np.diff(gray, axis=0))
+    edge_activity = float((np.mean(gx) + np.mean(gy)) / 2.0)
+
+    if foliage_ratio < 0.12 and edge_activity < 4.0:
+        return False, "No leaf colors or leaf texture detected in the image."
+    if foliage_ratio < 0.08:
+        return False, "The image does not show typical leaf or plant characteristics."
+    if edge_activity < 2.0:
+        return False, "The image appears too plain or lacks leaf vein/surface detail."
+
+    return True, "Leaf characteristics detected."
+
 # 2. Custom CSS & Sliding Sidebar Styling
 st.markdown("""
     <style>
@@ -213,13 +245,17 @@ st.markdown("""
         background: linear-gradient(145deg, #ffebee 0%, #ffcdd2 100%);
         border: 2px solid #c62828;
     }
+    .card-warning {
+        background: linear-gradient(145deg, #fff8e1 0%, #ffecb3 100%);
+        border: 2px solid #ef6c00;
+    }
     .verdict-pill {
         display: inline-block;
         padding: 8px 24px;
         border-radius: 50px;
-        font-size: 1.5rem;
+        font-size: 1.4rem;
         font-weight: 900;
-        letter-spacing: 1.5px;
+        letter-spacing: 1.2px;
         color: #ffffff;
         margin-bottom: 14px;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
@@ -230,14 +266,18 @@ st.markdown("""
     .verdict-pill-unhealthy {
         background: linear-gradient(135deg, #d32f2f 0%, #b71c1c 100%);
     }
+    .verdict-pill-warning {
+        background: linear-gradient(135deg, #f57c00 0%, #e65100 100%);
+    }
     .result-subdetail {
-        font-size: 1.15rem;
+        font-size: 1.12rem;
         font-weight: 700;
         margin-bottom: 12px;
         line-height: 1.35;
     }
     .healthy-text { color: #1b5e20; }
     .infected-text { color: #b71c1c; }
+    .warning-text { color: #e65100; }
 
     .confidence-box {
         background: rgba(255, 255, 255, 0.75);
@@ -380,6 +420,8 @@ else:
 
         if diagnose_clicked:
             with st.spinner("Analyzing leaf image..."):
+                leaf_ok, leaf_reason = has_leaf_characteristics(img_display)
+
                 img = img_display.resize((224, 224))
                 img_array = image.img_to_array(img)
                 img_array = np.expand_dims(img_array, axis=0)
@@ -398,10 +440,18 @@ else:
                     for i, p in enumerate(predictions[0])
                 ]
 
+                if not leaf_ok:
+                    status_type = "not_a_leaf"
+                elif confidence < 40.0:
+                    status_type = "low_confidence"
+                else:
+                    status_type = "healthy" if is_healthy else "unhealthy"
+
                 st.session_state.diagnosis_result = {
+                    "status_type": status_type,
+                    "reason": leaf_reason,
                     "disease_name": disease_name,
                     "confidence": confidence,
-                    "is_healthy": is_healthy,
                     "probs": probs_list,
                 }
                 st.session_state.scan_count += 1
@@ -410,7 +460,38 @@ else:
         result = st.session_state.diagnosis_result
         if result is not None:
             st.markdown("##### 📋 Diagnostic Report")
-            if result["is_healthy"]:
+
+            if result["status_type"] == "not_a_leaf":
+                st.markdown(f"""
+                    <div class="card-container card-warning">
+                        <div class="verdict-pill verdict-pill-warning">
+                            🍃 NOT A LEAF
+                        </div>
+                        <div class="result-subdetail warning-text">
+                            This image does not appear to show a leaf. {result['reason']}
+                        </div>
+                        <div class="confidence-box">
+                            Please upload or capture a clear photo of a plant leaf.
+                        </div>
+                    </div>
+                """, unsafe_allow_html=True)
+
+            elif result["status_type"] == "low_confidence":
+                st.markdown(f"""
+                    <div class="card-container card-warning">
+                        <div class="verdict-pill verdict-pill-warning">
+                            ⚠️ LOW CONFIDENCE ({result['confidence']:.2f}%)
+                        </div>
+                        <div class="result-subdetail warning-text">
+                            Confidence score is less than 40%. Please re-upload a new image with better quality.
+                        </div>
+                        <div class="confidence-box">
+                            Tip: Use bright, even lighting, focus closely on the leaf, and avoid blur or shadows.
+                        </div>
+                    </div>
+                """, unsafe_allow_html=True)
+
+            elif result["status_type"] == "healthy":
                 st.markdown(f"""
                     <div class="card-container card-healthy">
                         <div class="verdict-pill verdict-pill-healthy">
@@ -425,6 +506,7 @@ else:
                         </div>
                     </div>
                 """, unsafe_allow_html=True)
+
             else:
                 st.markdown(f"""
                     <div class="card-container card-infected">
