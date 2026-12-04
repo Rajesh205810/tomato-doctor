@@ -57,7 +57,9 @@ TEXT = {
         "sample_header": "📷 Leaf Sample",
         "report_header": "📋 Diagnostic Report",
         "spinner_text": "Analyzing leaf patterns...",
-        "status_healthy": "🌿 Status: Healthy (No Disease Detected)",
+        "verdict_healthy": "HEALTHY",
+        "verdict_unhealthy": "UNHEALTHY",
+        "status_healthy": "🌿 No Disease Detected",
         "status_infected": "⚠️ Disease Detected:",
         "confidence_label": "Confidence Score:",
         "badge_healthy": "High Certainty",
@@ -107,7 +109,9 @@ TEXT = {
         "sample_header": "📷 पातको नमुना",
         "report_header": "📋 रोग परीक्षण प्रतिवेदन",
         "spinner_text": "पातको लक्षण विश्लेषण गर्दै...",
-        "status_healthy": "🌿 अवस्था: स्वस्थ (कुनै रोग भेटिएन)",
+        "verdict_healthy": "स्वस्थ (HEALTHY)",
+        "verdict_unhealthy": "अस्वस्थ (UNHEALTHY)",
+        "status_healthy": "🌿 कुनै रोग भेटिएन",
         "status_infected": "⚠️ रोग पहिचान भयो:",
         "confidence_label": "विश्वसनीयता स्तर (Confidence Score):",
         "badge_healthy": "उच्च निश्चितता",
@@ -323,49 +327,69 @@ st.markdown("""
         border-radius: 12px 12px 0 0 !important;
     }
 
-    /* Diagnostic Result Cards */
+    /* Diagnostic Result Cards (Updated Output Design) */
     .card-container {
-        border-radius: 16px;
+        border-radius: 18px;
         padding: 24px;
-        margin-top: 15px;
+        margin-top: 10px;
         transition: all 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        border: 1px solid rgba(0, 0, 0, 0.06);
-        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.05);
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+        text-align: center;
     }
     .card-container:hover {
-        transform: translateY(-7px) scale(1.02);
-        box-shadow: 0 18px 36px rgba(0, 0, 0, 0.14);
+        transform: translateY(-5px);
+        box-shadow: 0 16px 32px rgba(0, 0, 0, 0.14);
     }
     .card-healthy {
-        background: linear-gradient(135deg, #f1f8e9 0%, #e8f5e9 100%);
-        border-left: 8px solid #2e7d32;
+        background: linear-gradient(145deg, #e8f5e9 0%, #c8e6c9 100%);
+        border: 2px solid #2e7d32;
     }
     .card-infected {
-        background: linear-gradient(135deg, #fff5f5 0%, #ffebee 100%);
-        border-left: 8px solid #d32f2f;
+        background: linear-gradient(145deg, #ffebee 0%, #ffcdd2 100%);
+        border: 2px solid #c62828;
     }
-    .result-header {
-        font-size: 1.35rem;
-        font-weight: 800;
-        margin-bottom: 8px;
+    .verdict-pill {
+        display: inline-block;
+        padding: 8px 24px;
+        border-radius: 50px;
+        font-size: 1.5rem;
+        font-weight: 900;
+        letter-spacing: 1.5px;
+        color: #ffffff;
+        margin-bottom: 14px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    .verdict-pill-healthy {
+        background: linear-gradient(135deg, #2e7d32 0%, #1b5e20 100%);
+    }
+    .verdict-pill-unhealthy {
+        background: linear-gradient(135deg, #d32f2f 0%, #b71c1c 100%);
+    }
+    .result-subdetail {
+        font-size: 1.15rem;
+        font-weight: 700;
+        margin-bottom: 12px;
         line-height: 1.35;
     }
     .healthy-text { color: #1b5e20; }
     .infected-text { color: #b71c1c; }
 
-    .confidence-container {
-        font-size: 1.08rem;
+    .confidence-box {
+        background: rgba(255, 255, 255, 0.75);
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-size: 1.02rem;
         font-weight: 600;
-        color: #212121;
-        margin-top: 8px;
+        color: #1e293b;
+        display: inline-block;
     }
     .confidence-badge {
         display: inline-block;
         background: linear-gradient(135deg, #1976d2 0%, #0d47a1 100%);
         color: white;
-        padding: 4px 12px;
-        border-radius: 14px;
-        font-size: 0.85rem;
+        padding: 3px 10px;
+        border-radius: 12px;
+        font-size: 0.8rem;
         font-weight: 700;
         margin-left: 8px;
     }
@@ -556,13 +580,17 @@ else:
                 is_healthy = "healthy" in raw_label.lower()
                 st.session_state.scan_count += 1
 
+            # Updated Output Section: Clear Healthy vs Unhealthy Verdict Banner
             if is_healthy:
                 st.markdown(f"""
                     <div class="card-container card-healthy">
-                        <div class="result-header healthy-text">
+                        <div class="verdict-pill verdict-pill-healthy">
+                            ✅ {t['verdict_healthy']}
+                        </div>
+                        <div class="result-subdetail healthy-text">
                             {t['status_healthy']}
                         </div>
-                        <div class="confidence-container">
+                        <div class="confidence-box">
                             {t['confidence_label']} <b>{confidence:.2f}%</b>
                             <span class="confidence-badge">{t['badge_healthy']}</span>
                         </div>
@@ -571,10 +599,13 @@ else:
             else:
                 st.markdown(f"""
                     <div class="card-container card-infected">
-                        <div class="result-header infected-text">
+                        <div class="verdict-pill verdict-pill-unhealthy">
+                            🚨 {t['verdict_unhealthy']}
+                        </div>
+                        <div class="result-subdetail infected-text">
                             {t['status_infected']} {disease_name}
                         </div>
-                        <div class="confidence-container">
+                        <div class="confidence-box">
                             {t['confidence_label']} <b>{confidence:.2f}%</b>
                             <span class="confidence-badge">{t['badge_infected']}</span>
                         </div>
