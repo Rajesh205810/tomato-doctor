@@ -15,15 +15,13 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Initialize Session State for User Account & Language
-if "app_lang" not in st.session_state:
-    st.session_state.app_lang = "English"
-if "user_email" not in st.session_state:
-    st.session_state.user_email = None
-if "user_name" not in st.session_state:
-    st.session_state.user_name = None
+# Initialize Session State
 if "scan_count" not in st.session_state:
     st.session_state.scan_count = 0
+if "diagnosis_result" not in st.session_state:
+    st.session_state.diagnosis_result = None
+if "last_file_id" not in st.session_state:
+    st.session_state.last_file_id = None
 
 # Base64 Image Loader for Local Assets
 def get_image_base64(file_path):
@@ -36,11 +34,8 @@ def get_image_base64(file_path):
     return None
 
 farmer_b64 = get_image_base64("farmer.png")
-tomato_b64 = get_image_base64("tomato.jpg")
 
-
-
-# 3. Custom CSS & Sliding Sidebar Styling
+# 2. Custom CSS & Sliding Sidebar Styling
 st.markdown("""
     <style>
     /* Hide Default Streamlit Branding while KEEPING the Sidebar Toggle Button */
@@ -76,30 +71,6 @@ st.markdown("""
     @keyframes slideInLeft {
         0% { transform: translateX(-30px); opacity: 0; }
         100% { transform: translateX(0); opacity: 1; }
-    }
-
-    /* User Profile Card inside Sidebar */
-    .profile-card {
-        background: linear-gradient(135deg, #e8f5e9 0%, #ffffff 100%);
-        border: 1.5px solid #81c784;
-        border-radius: 14px;
-        padding: 14px;
-        margin-bottom: 10px;
-        box-shadow: 0 4px 12px rgba(46, 125, 50, 0.1);
-    }
-    .profile-avatar {
-        width: 42px;
-        height: 42px;
-        border-radius: 50%;
-        background: #2e7d32;
-        color: white;
-        font-weight: 800;
-        font-size: 1.2rem;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        margin-right: 10px;
-        vertical-align: middle;
     }
 
     /* Bright Curved Rectangle Header Box */
@@ -221,11 +192,11 @@ st.markdown("""
         border-radius: 12px 12px 0 0 !important;
     }
 
-    /* Diagnostic Result Cards (Updated Output Design) */
+    /* Diagnostic Result Cards */
     .card-container {
         border-radius: 18px;
         padding: 24px;
-        margin-top: 10px;
+        margin-top: 14px;
         transition: all 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
         box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
         text-align: center;
@@ -290,15 +261,15 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# 4. Load Neural Network & Class Mapping
+# 3. Load Neural Network & Class Mapping
 @st.cache_resource
 def load_model_and_labels():
     model_path = "model/tomato_model.h5"
     labels_path = "model/class_indices.json"
-    
+
     if not os.path.exists(model_path) or not os.path.exists(labels_path):
         return None, None
-        
+
     loaded_model = tf.keras.models.load_model(model_path)
     with open(labels_path, "r") as f:
         class_indices = json.load(f)
@@ -306,87 +277,30 @@ def load_model_and_labels():
 
 model, class_indices = load_model_and_labels()
 
-# 5. Sliding Sidebar: Gmail Account, Language Settings & Gemini AI Research
+# 4. Sliding Sidebar: Scan Stats, AI Research & Supported Categories
 with st.sidebar:
     st.markdown('<div class="sidebar-slide">', unsafe_allow_html=True)
-    t = TEXT[st.session_state.app_lang]
 
-    # --- SECTION 1: GMAIL ACCOUNT LOGIN / PROFILE ---
-    st.markdown(f"### {t['account_header']}")
-    if st.session_state.user_email is None:
-        with st.form("gmail_login_form", clear_on_submit=False):
-            input_name = st.text_input("Name", placeholder=t["name_placeholder"], label_visibility="collapsed")
-            input_email = st.text_input("Gmail", placeholder=t["email_placeholder"], label_visibility="collapsed")
-            submitted = st.form_submit_button(f"🔐 {t['login_btn']}", use_container_width=True)
-            
-            if submitted:
-                clean_email = input_email.strip().lower()
-                clean_name = input_name.strip()
-                if clean_name and clean_email.endswith("@gmail.com") and len(clean_email) > 10:
-                    st.session_state.user_name = clean_name
-                    st.session_state.user_email = clean_email
-                    st.success(t["login_success"])
-                    st.rerun()
-                else:
-                    st.error(t["login_error"])
-    else:
-        initial = st.session_state.user_name[0].upper()
-        st.markdown(f"""
-            <div class="profile-card">
-                <div style="display:flex; align-items:center;">
-                    <div class="profile-avatar">{initial}</div>
-                    <div>
-                        <div style="font-weight:800; color:#1b5e20; font-size:1rem;">{st.session_state.user_name}</div>
-                        <div style="font-size:0.8rem; color:#475569;">{st.session_state.user_email}</div>
-                    </div>
-                </div>
-                <div style="margin-top:10px; font-size:0.85rem; font-weight:600; color:#2e7d32;">
-                    📊 {t['scans_label']} {st.session_state.scan_count}
-                </div>
-            </div>
-        """, unsafe_allow_html=True)
-        if st.button(f"🚪 {t['logout_btn']}", use_container_width=True):
-            st.session_state.user_email = None
-            st.session_state.user_name = None
-            st.rerun()
+    st.markdown("### 📊 Session Overview")
+    st.metric("Completed Scans", st.session_state.scan_count)
 
     st.markdown("---")
 
-    # --- SECTION 2: SETTINGS (LANGUAGE SWITCHER) ---
-    st.markdown(f"### {t['settings_header']}")
-    selected_lang = st.radio(
-        t["lang_label"],
-        options=["English", "नेपाली"],
-        index=0 if st.session_state.app_lang == "English" else 1,
-        horizontal=True
-    )
-    if selected_lang != st.session_state.app_lang:
-        st.session_state.app_lang = selected_lang
-        st.rerun()
+    st.markdown("### 🔬 Further Research")
+    st.caption("Explore treatment options and plant care guidance with Gemini AI.")
+    st.link_button("Open Gemini AI", "https://gemini.google.com", use_container_width=True)
 
     st.markdown("---")
 
-    # --- SECTION 3: FURTHER RESEARCH WITH GEMINI AI ---
-    st.markdown(f"### {t['ai_header']}")
-    st.caption(t["ai_desc"])
-    st.link_button(t["ai_btn"], "https://gemini.google.com", use_container_width=True)
-
-    st.markdown("---")
-
-    # --- SECTION 4: SUPPORTED CATEGORIES ---
-    with st.expander(t["supported_header"]):
+    with st.expander("🌿 Supported Categories"):
         if class_indices:
-            for idx, name in sorted(class_indices.items(), key=lambda x: int(x[0])):
-                raw_key = name.replace("Tomato___", "")
-                translated_name = t["diseases"].get(raw_key, raw_key.replace("_", " "))
-                st.markdown(f"- **{translated_name}**")
+            for _, name in sorted(class_indices.items(), key=lambda x: int(x[0])):
+                clean_name = name.replace("Tomato___", "").replace("_", " ")
+                st.markdown(f"- **{clean_name}**")
 
     st.markdown('</div>', unsafe_allow_html=True)
 
-# Refresh active translation dictionary
-t = TEXT[st.session_state.app_lang]
-
-# 6. Bright Curved Header Box (Sharp Circular Farmer Logo + "Plant Doctor")
+# 5. Bright Curved Header Box
 logo_html = f'<img src="{farmer_b64}" alt="Plant Doctor Logo">' if farmer_b64 else '<span style="font-size:2rem;">🌱</span>'
 
 st.markdown(f"""
@@ -395,98 +309,119 @@ st.markdown(f"""
             {logo_html}
         </div>
         <div class="header-text-group">
-            <div class="header-brand-title">{t['brand_name']}</div>
-            <div class="header-brand-sub">{t['brand_sub']}</div>
+            <div class="header-brand-title">Plant Doctor</div>
+            <div class="header-brand-sub">AI Leaf Disease Diagnostic Assistant</div>
         </div>
     </div>
 """, unsafe_allow_html=True)
 
-# 7. Bright Interactive "How Does It Work?" Section
-st.markdown(f'<div class="how-title-wrapper"><div class="how-section-title">{t["how_title"]}</div></div>', unsafe_allow_html=True)
+# 6. Bright Interactive "How Does It Work?" Section
+st.markdown('<div class="how-title-wrapper"><div class="how-section-title">How Does It Work?</div></div>', unsafe_allow_html=True)
 h_col1, h_col2, h_col3 = st.columns(3, gap="medium")
 
 with h_col1:
-    st.markdown(f"""
+    st.markdown("""
         <div class="step-card">
-            <div class="step-title">{t['step1_title']}</div>
-            <div class="step-desc">{t['step1_desc']}</div>
+            <div class="step-title">1. Upload or Capture</div>
+            <div class="step-desc">Select a leaf photo from your device or snap one with your camera.</div>
         </div>
     """, unsafe_allow_html=True)
 
 with h_col2:
-    st.markdown(f"""
+    st.markdown("""
         <div class="step-card">
-            <div class="step-title">{t['step2_title']}</div>
-            <div class="step-desc">{t['step2_desc']}</div>
+            <div class="step-title">2. Click Diagnosis</div>
+            <div class="step-desc">Press the Diagnosis button to run the neural network on your leaf image.</div>
         </div>
     """, unsafe_allow_html=True)
 
 with h_col3:
-    st.markdown(f"""
+    st.markdown("""
         <div class="step-card">
-            <div class="step-title">{t['step3_title']}</div>
-            <div class="step-desc">{t['step3_desc']}</div>
+            <div class="step-title">3. View Results</div>
+            <div class="step-desc">See whether the leaf is healthy or affected along with confidence scores.</div>
         </div>
     """, unsafe_allow_html=True)
 
 st.markdown("<br>", unsafe_allow_html=True)
 
-# 8. Main Image Input (Upload Photo or Take Photo) & Diagnosis
+# 7. Main Image Input (Upload Photo or Take Photo) & Diagnosis Flow
 if model is None:
-    st.error(t["model_missing"])
+    st.error("Model or class index files not found. Please ensure `model/tomato_model.h5` and `model/class_indices.json` exist.")
 else:
-    tab1, tab2 = st.tabs([t["tab_upload"], t["tab_camera"]])
+    tab1, tab2 = st.tabs(["📤 Upload Photo", "📷 Take Photo"])
 
     uploaded_file = None
     with tab1:
-        file_input = st.file_uploader(t["upload_label"], type=["jpg", "jpeg", "png"], key="uploader")
+        file_input = st.file_uploader("Choose a leaf image", type=["jpg", "jpeg", "png"], key="uploader")
         if file_input is not None:
             uploaded_file = file_input
 
     with tab2:
-        camera_input = st.camera_input(t["camera_label"], key="camera")
+        camera_input = st.camera_input("Take a photo of a leaf", key="camera")
         if camera_input is not None:
             uploaded_file = camera_input
 
     if uploaded_file is not None:
-        col1, col2 = st.columns(2, gap="large")
-        
-        with col1:
-            st.markdown(f"##### {t['sample_header']}")
-            img_display = Image.open(uploaded_file).convert("RGB")
-            st.image(img_display, use_container_width=True)
-            
-        with col2:
-            st.markdown(f"##### {t['report_header']}")
-            with st.spinner(t["spinner_text"]):
+        file_bytes = uploaded_file.getvalue()
+        current_file_id = f"{uploaded_file.name}_{len(file_bytes)}_{hash(file_bytes)}"
+
+        # Reset stored result when a new image is uploaded/captured
+        if st.session_state.last_file_id != current_file_id:
+            st.session_state.last_file_id = current_file_id
+            st.session_state.diagnosis_result = None
+
+        st.markdown("##### 🖼️ Uploaded Leaf Image")
+        img_display = Image.open(uploaded_file).convert("RGB")
+        st.image(img_display, use_container_width=True)
+
+        # Diagnosis Button shown after image upload
+        diagnose_clicked = st.button("🩺 Diagnosis", type="primary", use_container_width=True)
+
+        if diagnose_clicked:
+            with st.spinner("Analyzing leaf image..."):
                 img = img_display.resize((224, 224))
                 img_array = image.img_to_array(img)
                 img_array = np.expand_dims(img_array, axis=0)
                 img_array /= 255.0
-                
+
                 predictions = model.predict(img_array)
-                pred_idx = np.argmax(predictions[0])
+                pred_idx = int(np.argmax(predictions[0]))
                 confidence = float(np.max(predictions[0]) * 100)
-                
+
                 raw_label = class_indices[str(pred_idx)]
-                disease_key = raw_label.replace("Tomato___", "")
-                disease_name = t["diseases"].get(disease_key, disease_key.replace("_", " "))
+                disease_name = raw_label.replace("Tomato___", "").replace("_", " ")
                 is_healthy = "healthy" in raw_label.lower()
+
+                probs_list = [
+                    (class_indices[str(i)].replace("Tomato___", "").replace("_", " "), float(p))
+                    for i, p in enumerate(predictions[0])
+                ]
+
+                st.session_state.diagnosis_result = {
+                    "disease_name": disease_name,
+                    "confidence": confidence,
+                    "is_healthy": is_healthy,
+                    "probs": probs_list,
+                }
                 st.session_state.scan_count += 1
 
-            # Updated Output Section: Clear Healthy vs Unhealthy Verdict Banner
-            if is_healthy:
+        # Display result only after clicking Diagnosis
+        result = st.session_state.diagnosis_result
+        if result is not None:
+            st.markdown("##### 📋 Diagnostic Report")
+            if result["is_healthy"]:
                 st.markdown(f"""
                     <div class="card-container card-healthy">
                         <div class="verdict-pill verdict-pill-healthy">
-                            ✅ {t['verdict_healthy']}
+                            ✅ HEALTHY
                         </div>
                         <div class="result-subdetail healthy-text">
-                            {t['status_healthy']}
+                            No disease detected — {result['disease_name']}
                         </div>
                         <div class="confidence-box">
-                            {t['confidence_label']} <b>{confidence:.2f}%</b>
-                            <span class="confidence-badge">{t['badge_healthy']}</span>
+                            Confidence: <b>{result['confidence']:.2f}%</b>
+                            <span class="confidence-badge">High Assurance</span>
                         </div>
                     </div>
                 """, unsafe_allow_html=True)
@@ -494,22 +429,19 @@ else:
                 st.markdown(f"""
                     <div class="card-container card-infected">
                         <div class="verdict-pill verdict-pill-unhealthy">
-                            🚨 {t['verdict_unhealthy']}
+                            🚨 UNHEALTHY
                         </div>
                         <div class="result-subdetail infected-text">
-                            {t['status_infected']} {disease_name}
+                            Detected Condition: {result['disease_name']}
                         </div>
                         <div class="confidence-box">
-                            {t['confidence_label']} <b>{confidence:.2f}%</b>
-                            <span class="confidence-badge">{t['badge_infected']}</span>
+                            Confidence: <b>{result['confidence']:.2f}%</b>
+                            <span class="confidence-badge">Action Recommended</span>
                         </div>
                     </div>
                 """, unsafe_allow_html=True)
 
-        # Expandable Probability Distribution
-        st.markdown("<br>", unsafe_allow_html=True)
-        with st.expander(t["prob_expander"]):
-            for idx, prob in enumerate(predictions[0]):
-                raw_k = class_indices[str(idx)].replace("Tomato___", "")
-                cat_name = t["diseases"].get(raw_k, raw_k.replace("_", " "))
-                st.progress(float(prob), text=f"{cat_name}: {prob*100:.2f}%")
+            st.markdown("<br>", unsafe_allow_html=True)
+            with st.expander("📊 Class Probability Breakdown"):
+                for cat_name, prob in result["probs"]:
+                    st.progress(prob, text=f"{cat_name}: {prob * 100:.2f}%")
